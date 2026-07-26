@@ -65,3 +65,4 @@ Browser feed ──► /api/feed ──► lib/db (Supabase)  ← cached events
 | `/api/sync` | POST | Force a pull from sources into the cache |
 | `/api/interactions` | POST | Record heart / star / dislike |
 | `/api/interests` | GET/POST/DELETE | Manage interest tags |
+# local-activity-finder
