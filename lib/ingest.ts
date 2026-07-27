@@ -14,6 +14,7 @@ export interface SyncResult {
   eligible: number;
   upserted: number;
   bySource: Record<string, number>;
+  errors: Record<string, string>;
 }
 
 export async function syncEvents(
@@ -24,18 +25,29 @@ export async function syncEvents(
 
   const all: CanonicalEvent[] = [];
   const bySource: Record<string, number> = {};
+  const errors: Record<string, string> = {};
 
-  for (const source of sources) {
-    const events = await source.fetchEvents({
-      home: { lat: HOME_LOCATION.lat, lng: HOME_LOCATION.lng },
-      radiusMiles: FILTER_RULES.radiusMiles,
-      stateCode: FILTER_RULES.stateCode,
-      startFrom: now,
-      maxResults: opts.maxResults,
-    });
-    bySource[source.id] = events.length;
-    all.push(...events);
-  }
+  // Fetch all sources in parallel, isolating failures so one bad source (a down
+  // feed, a missing key) never sinks the whole sync.
+  await Promise.all(
+    sources.map(async (source) => {
+      try {
+        const events = await source.fetchEvents({
+          home: { lat: HOME_LOCATION.lat, lng: HOME_LOCATION.lng },
+          radiusMiles: FILTER_RULES.radiusMiles,
+          stateCode: FILTER_RULES.stateCode,
+          startFrom: now,
+          maxResults: opts.maxResults,
+        });
+        bySource[source.id] = events.length;
+        all.push(...events);
+      } catch (err) {
+        errors[source.id] = err instanceof Error ? err.message : String(err);
+        bySource[source.id] = 0;
+        console.error(`[ingest] source "${source.id}" failed:`, err);
+      }
+    }),
+  );
 
   // Only cache events that actually pass the V1 rules — the cache stays clean so
   // the feed query doesn't have to over-fetch to compensate.
@@ -47,5 +59,6 @@ export async function syncEvents(
     eligible: eligible.length,
     upserted,
     bySource,
+    errors,
   };
 }

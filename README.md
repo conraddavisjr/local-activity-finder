@@ -1,20 +1,34 @@
 # Activity Discovery
 
 A TikTok-style vertical feed for discovering local events near Leander, TX.
-Single-user V1. Next.js (App Router) + Supabase + Ticketmaster Discovery API.
+Single-user. Next.js (App Router) + Supabase, with pluggable event sources.
 
-## Why Ticketmaster (not Eventbrite)
+## Event sources
 
-Event sources are pluggable (`lib/sources/`, behind one `EventSource` interface):
+Sources are pluggable behind one `EventSource` interface (`lib/sources/`). Enable
+any blend via `ENABLED_SOURCES` (comma-separated), e.g. `seed,feed,seatgeek`:
 
-- **`seed`** (default) — a local fixture of ~16 Austin-area events. No signup or
-  keys; ideal for local development and verifying the app end-to-end.
-- **`ticketmaster`** — Ticketmaster Discovery API (radius/state/future/images,
-  free key). Chosen because Eventbrite removed its public event-search API in 2020
-  and never restored it, and Meetup/Groupon lack a usable free events API.
-- **`seatgeek`** — planned real source (free key at seatgeek.com/build).
+| id | Keys? | What it is |
+|---|---|---|
+| **`seed`** | none | Local fixture of ~16 Austin-area events; great for offline/dev. |
+| **`feed`** | none | Local iCal calendars (Cedar Park, Leander) via `LOCAL_FEEDS`. The hyper-local long-tail; adding a feed = adding a URL. Civic meetings are filtered out. |
+| **`seatgeek`** | free `SEATGEEK_CLIENT_ID` | SeatGeek API — concerts/sports/theater with coords + images. |
+| **`eventbrite`** | `EVENTBRITE_TOKEN` + `EVENTBRITE_ORGANIZER_IDS` | Curated organizers only (Eventbrite killed public search in 2020). |
+| **`ticketmaster`** | free `TICKETMASTER_API_KEY` | Ticketmaster Discovery API. |
 
-Pick with `ENABLED_SOURCES` (comma-separated to blend, e.g. `seed,ticketmaster`).
+Keyed sources sit dormant (contribute nothing) until configured, so it's safe to
+list them before adding keys. Sources are fetched in parallel and failures are
+isolated — one down feed or missing key never sinks a sync.
+
+**Dropped after vetting:** Austin Open Data / Socrata (convention-center-only,
+downtown = outside the 15-mi radius, no coordinates), Meetup (paid), Groupon
+(no events API).
+
+## Routine syncing
+
+`/api/feed` auto-syncs when the cache is empty. In production, **Vercel Cron**
+(`vercel.json`) also hits `/api/cron/sync` daily to pull fresh events; secure it
+by setting `CRON_SECRET`. Trigger manually with `POST /api/sync`.
 
 ## Setup
 

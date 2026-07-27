@@ -52,7 +52,7 @@ export const DEFAULT_INTEREST_TAGS = [
  * the app runs with zero external API keys; set ENABLED_SOURCES to a real source
  * (e.g. "ticketmaster", "seatgeek") — or a comma-separated blend — when ready.
  */
-export const ENABLED_SOURCES = (process.env.ENABLED_SOURCES ?? "seed")
+export const ENABLED_SOURCES = (process.env.ENABLED_SOURCES ?? "seed,feed")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
@@ -65,4 +65,53 @@ export const SOURCE_CONFIG = {
       "https://app.ticketmaster.com/discovery/v2",
     apiKey: process.env.TICKETMASTER_API_KEY ?? "",
   },
+  seatgeek: {
+    apiUrl: process.env.SEATGEEK_API_URL ?? "https://api.seatgeek.com/2",
+    clientId: process.env.SEATGEEK_CLIENT_ID ?? "",
+  },
+  eventbrite: {
+    apiUrl: process.env.EVENTBRITE_API_URL ?? "https://www.eventbriteapi.com/v3",
+    token: process.env.EVENTBRITE_TOKEN ?? "",
+    // Comma-separated Eventbrite organizer ids to pull events from (curated).
+    organizerIds: (process.env.EVENTBRITE_ORGANIZER_IDS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  },
 } as const;
+
+/**
+ * Local iCal/RSS calendar feeds (the "feed" source). These are inherently local,
+ * so each carries a fallback lat/lng (the city center) used when a feed entry has
+ * no coordinates — otherwise the 15-mile radius rule would drop them. URLs are
+ * env-overridable so a calendar's category id can be tuned without code changes.
+ */
+export interface LocalFeed {
+  id: string;
+  city: string;
+  url: string;
+  /** Fallback coordinates when an event has no GEO of its own. */
+  defaultLat: number;
+  defaultLng: number;
+}
+
+export const LOCAL_FEEDS: LocalFeed[] = [
+  {
+    id: "cedar-park",
+    city: "Cedar Park",
+    url:
+      process.env.FEED_CEDAR_PARK ??
+      "https://www.cedarparktexas.gov/common/modules/iCalendar/iCalendar.aspx?catID=24&feed=calendar",
+    defaultLat: 30.5052,
+    defaultLng: -97.8203,
+  },
+  {
+    id: "leander",
+    city: "Leander",
+    url:
+      process.env.FEED_LEANDER ??
+      "https://www.leandertx.gov/common/modules/iCalendar/iCalendar.aspx?catID=14&feed=calendar",
+    defaultLat: HOME_LOCATION.lat,
+    defaultLng: HOME_LOCATION.lng,
+  },
+];
