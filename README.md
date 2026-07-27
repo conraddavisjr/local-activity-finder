@@ -21,8 +21,7 @@ list them before adding keys. Sources are fetched in parallel and failures are
 isolated — one down feed or missing key never sinks a sync.
 
 **Dropped after vetting:** Austin Open Data / Socrata (convention-center-only,
-downtown = outside the 15-mi radius, no coordinates), Meetup (paid), Groupon
-(no events API).
+no coordinates), Meetup (paid), Groupon (no events API).
 
 ## Routine syncing
 
@@ -62,7 +61,7 @@ Requires **Node 20.9+** (`.nvmrc` pins 20.20.2; run `nvm use`).
 Browser feed ──► /api/feed ──► lib/db (Supabase)  ← cached events
                      │  auto-syncs when empty
                      └──► lib/ingest ──► lib/sources/* ──► seed | ticketmaster | …
-                                  └──► lib/filters (TX / 15mi / future / not-late)
+                                  └──► lib/filters (TX / radius / future / not-late)
 ```
 
 - `lib/config.ts` — all V1 rules and env-driven source config in one place.

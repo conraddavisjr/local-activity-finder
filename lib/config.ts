@@ -21,10 +21,14 @@ export const HOME_LOCATION = {
   lng: -97.8531,
 } as const;
 
-/** Hard-coded V1 content filter rules. */
+/** Content filter rules. */
 export const FILTER_RULES = {
-  /** Only events within this many miles of HOME_LOCATION. */
-  radiusMiles: 15,
+  /**
+   * Only events within this many miles of HOME_LOCATION. Env-overridable
+   * (RADIUS_MILES) so it can be tuned without a code change. 30 mi reaches
+   * downtown Austin (~22 mi from Leander).
+   */
+  radiusMiles: Number(process.env.RADIUS_MILES ?? 30),
   /** Only events in this US state. */
   stateCode: "TX",
   /**
