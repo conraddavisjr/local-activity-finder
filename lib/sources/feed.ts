@@ -50,6 +50,51 @@ function cleanText(raw?: string): string | null {
   return text.length ? text : null;
 }
 
+/** Drop bare links from a blurb, returning null if nothing readable is left. */
+export function stripUrls(text: string | null): string | null {
+  if (!text) return null;
+  const stripped = text.replace(/https?:\/\/[^\s"'<>]+/g, "").replace(/\s+/g, " ").trim();
+  return stripped.length ? stripped : null;
+}
+
+/**
+ * Find the event's own page.
+ *
+ * CivicPlus feeds put a USELESS value in the VEVENT `URL` property — a relative
+ * path back to the .ics feed itself ("/common/modules/iCalendar/..."), which
+ * would resolve against our own origin and link nowhere. The real listing lives
+ * in DESCRIPTION as a bare link ("https://city.gov/calendar.aspx?EID=1234").
+ *
+ * So: prefer a real http(s) link found in the description, then fall back to
+ * the CivicPlus event-page pattern built from the feed's own origin and the
+ * UID (which is the EID). Anything relative or pointing at an .ics/iCalendar
+ * endpoint is rejected rather than shown as a broken link.
+ */
+export function resolveEventUrl(feed: LocalFeed, comp: VEvent): string | null {
+  const fromDescription = comp.description?.match(/https?:\/\/[^\s"'<>]+/)?.[0];
+  if (fromDescription && !isFeedUrl(fromDescription)) {
+    return fromDescription.replace(/[.,)]+$/, "");
+  }
+
+  if (comp.url && /^https?:\/\//i.test(comp.url) && !isFeedUrl(comp.url)) {
+    return comp.url;
+  }
+
+  if (comp.uid && /^\d+$/.test(comp.uid)) {
+    try {
+      return new URL(`/calendar.aspx?EID=${comp.uid}`, feed.url).toString();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** True for links back to a calendar feed rather than a human-readable page. */
+function isFeedUrl(url: string): boolean {
+  return /icalendar|\.ics(\?|$)|feed=calendar/i.test(url);
+}
+
 /** All-day events have no clock time; anchor them to local noon so they read as
  *  daytime and clear the late-night rule regardless of time-zone rounding. */
 function resolveStart(comp: VEvent): string | null {
@@ -78,7 +123,10 @@ function toEvent(feed: LocalFeed, comp: VEvent): CanonicalEvent | null {
     source: SOURCE_ID,
     sourceEventId: `${feed.id}:${comp.uid}`,
     title: cleanText(comp.summary) ?? comp.summary.trim(),
-    description: cleanText(comp.description),
+    // Many of these descriptions are nothing but the event-page link, which now
+    // has its own button on the card — strip it so the card doesn't print a
+    // raw URL as its blurb.
+    description: stripUrls(cleanText(comp.description)),
     imageUrl: null, // calendar feeds rarely include images; card falls back to gradient
     startsAt,
     endsAt: comp.end ? comp.end.toISOString() : null,
@@ -87,7 +135,7 @@ function toEvent(feed: LocalFeed, comp: VEvent): CanonicalEvent | null {
     stateCode: "TX",
     lat,
     lng,
-    url: comp.url ?? null,
+    url: resolveEventUrl(feed, comp),
     rawPayload: comp,
   };
 }

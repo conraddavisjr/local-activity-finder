@@ -18,14 +18,19 @@ import type {
   UserInterest,
 } from "@/lib/types";
 import { snapshotEvent } from "@/lib/types";
-import { passesAllFilters } from "@/lib/filters";
+import { passesAllFilters, type DayIndex } from "@/lib/filters";
 import { FILTER_RULES } from "@/lib/config";
 
 /** Upsert normalized events into the cache. Returns how many were written. */
 export async function upsertEvents(events: CanonicalEvent[]): Promise<number> {
   if (events.length === 0) return 0;
   const supabase = getSupabase();
-  const rows = events.map(eventToRow);
+  // Stamp fetched_at on every write. The column defaults to now(), but a default
+  // only fires on INSERT — without this an event that already exists would keep
+  // its first-seen timestamp forever and the "last updated" note would go stale
+  // even though the sync is running fine.
+  const fetchedAt = new Date().toISOString();
+  const rows = events.map((event) => ({ ...eventToRow(event), fetched_at: fetchedAt }));
   const { error } = await supabase.from("events").upsert(rows, { onConflict: "id" });
   if (error) throw new Error(`upsertEvents failed: ${error.message}`);
   return rows.length;
@@ -62,7 +67,7 @@ async function getReviewedEventIds(userId: string): Promise<Set<string>> {
  */
 export async function getFeed(
   userId: string,
-  opts: { limit?: number } = {},
+  opts: { limit?: number; days?: readonly DayIndex[] } = {},
 ): Promise<CanonicalEvent[]> {
   const limit = opts.limit ?? 25;
   const supabase = getSupabase();
@@ -86,12 +91,59 @@ export async function getFeed(
   for (const row of (data ?? []) as EventRow[]) {
     if (reviewed.has(row.id)) continue;
     const event = rowToEvent(row);
-    if (passesAllFilters(event, { now })) {
+    if (passesAllFilters(event, { now, days: opts.days })) {
       feed.push(event);
       if (feed.length >= limit) break;
     }
   }
   return feed;
+}
+
+/** What the settings screen shows for one source. */
+export interface SourceStats {
+  /** Upcoming events currently cached from this source. */
+  upcoming: number;
+  /** When this source's events were last written by a sync (ISO), if ever. */
+  lastFetchedAt: string | null;
+}
+
+/**
+ * Per-source cache stats for the settings screen, plus the overall freshness
+ * timestamp. Aggregated in JS from one query: the cache holds only upcoming,
+ * in-radius events, so this is a small, bounded set — not worth a DB function.
+ */
+export async function getSourceStats(): Promise<{
+  bySource: Record<string, SourceStats>;
+  lastUpdatedAt: string | null;
+}> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("events")
+    .select("source, fetched_at")
+    .gt("starts_at", new Date().toISOString())
+    .limit(5000);
+  if (error) throw new Error(`getSourceStats failed: ${error.message}`);
+
+  const bySource: Record<string, SourceStats> = {};
+  let lastUpdatedAt: string | null = null;
+
+  for (const row of (data ?? []) as Array<{
+    source: string;
+    fetched_at: string | null;
+  }>) {
+    const stats = (bySource[row.source] ??= { upcoming: 0, lastFetchedAt: null });
+    stats.upcoming += 1;
+    if (row.fetched_at) {
+      if (!stats.lastFetchedAt || row.fetched_at > stats.lastFetchedAt) {
+        stats.lastFetchedAt = row.fetched_at;
+      }
+      if (!lastUpdatedAt || row.fetched_at > lastUpdatedAt) {
+        lastUpdatedAt = row.fetched_at;
+      }
+    }
+  }
+
+  return { bySource, lastUpdatedAt };
 }
 
 /** Record a heart or star. Upserts so re-tapping updates rather than duplicates. */

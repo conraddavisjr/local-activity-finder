@@ -23,6 +23,61 @@ export function localStartHour(startsAt: string, timeZone = LOCAL_TZ): number {
   return Number(hour) % 24;
 }
 
+/** Day-of-week indexes, JS convention: 0 = Sunday … 6 = Saturday. */
+export type DayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+const WEEKDAY_INDEX: Record<string, DayIndex> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
+/**
+ * The day of week (0-6) an event falls on, in the venue's local time zone.
+ * Time zone matters: a 7pm Saturday Central event is Sunday in UTC, so using
+ * `Date.getUTCDay()` here would put it under the wrong chip.
+ */
+export function localDayOfWeek(startsAt: string, timeZone = LOCAL_TZ): DayIndex {
+  const weekday = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+  }).format(new Date(startsAt));
+  return WEEKDAY_INDEX[weekday] ?? 0;
+}
+
+/**
+ * Parse a `days=0,6` query value into day indexes, ignoring anything that
+ * isn't a real day number. Returns undefined for "no filter" so callers can
+ * pass the result straight into `FilterContext.days`.
+ */
+export function parseDays(raw: string | null): DayIndex[] | undefined {
+  if (!raw) return undefined;
+  const days = raw
+    .split(",")
+    .map((part) => Number(part.trim()))
+    .filter((n): n is DayIndex => Number.isInteger(n) && n >= 0 && n <= 6);
+  return days.length ? Array.from(new Set(days)) : undefined;
+}
+
+/**
+ * Rule: the event falls on one of the selected days of the week.
+ *
+ * An empty or undefined selection means "no day filter" and matches everything
+ * — that's what keeps ingestion (which passes no days) from ever dropping
+ * events out of the cache on this rule.
+ */
+export function isOnSelectedDay(
+  event: CanonicalEvent,
+  days?: readonly DayIndex[],
+): boolean {
+  if (!days || days.length === 0) return true;
+  return days.includes(localDayOfWeek(event.startsAt));
+}
+
 /** Rule: the event has not already started. */
 export function isFutureEvent(event: CanonicalEvent, now: Date = new Date()): boolean {
   return new Date(event.startsAt).getTime() > now.getTime();
@@ -66,6 +121,12 @@ export interface FilterContext {
   radiusMiles?: number;
   stateCode?: string;
   latestStartHour?: number;
+  /**
+   * User-selected days of the week. Unlike the other rules this one is a
+   * VIEW preference, not an eligibility rule — ingestion leaves it unset so the
+   * cache keeps every day, and only the feed query narrows it.
+   */
+  days?: readonly DayIndex[];
 }
 
 /** Composite: an event is feed-eligible only if it passes every V1 rule. */
@@ -78,6 +139,7 @@ export function passesAllFilters(
     isFutureEvent(event, now) &&
     isInState(event, ctx.stateCode) &&
     isWithinRadius(event, ctx.home, ctx.radiusMiles) &&
-    startsBeforeLateNight(event, ctx.latestStartHour)
+    startsBeforeLateNight(event, ctx.latestStartHour) &&
+    isOnSelectedDay(event, ctx.days)
   );
 }

@@ -5,6 +5,7 @@ import type { CanonicalEvent } from "@/lib/types";
 import { HOME_LOCATION } from "@/lib/config";
 import { distanceMiles } from "@/lib/geo";
 import { formatDateTime, formatDistance, formatLocation } from "@/lib/format";
+import { sourceLabel } from "@/lib/sources/catalog";
 
 export interface CardStatus {
   hearted: boolean;
@@ -71,16 +72,23 @@ export function EventCard({
               {event.description}
             </p>
           )}
-          {event.url && (
-            <a
-              href={event.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-block text-sm font-medium text-sky-300 underline underline-offset-2"
-            >
-              View details ↗
-            </a>
-          )}
+          {/* Where this came from, and a way to go read the original listing. */}
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            {event.url ? (
+              <a
+                href={event.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25"
+              >
+                View on {sourceLabel(event.source)} ↗
+              </a>
+            ) : (
+              <span className="inline-flex items-center rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-neutral-300 backdrop-blur">
+                {sourceLabel(event.source)} · no listing page
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Action rail, bottom-right */}
