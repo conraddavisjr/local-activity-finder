@@ -65,12 +65,35 @@ export function formatDistance(miles: number): string {
   return `${Math.round(miles)} mi away`;
 }
 
-/** "The Mohawk · Austin" — venue and/or city, whichever exist. */
+/**
+ * "The Mohawk · Austin" — venue and/or city, whichever exist.
+ *
+ * Calendar feeds build LOCATION by joining fields with " - " and leave the
+ * dash behind when the first field is empty ("- Lakeline Park 1510 Alexis Dr").
+ * That leading punctuation is pure noise, and on a card that only shows the
+ * first 24 characters it costs two of them, so it's stripped here.
+ */
 export function formatLocation(
   venueName: string | null,
   city: string | null,
 ): string {
-  return [venueName, city].filter(Boolean).join(" · ");
+  const venue = venueName?.replace(/^[\s\-–—,]+/, "").trim() || null;
+  return [venue, city].filter(Boolean).join(" · ");
+}
+
+/**
+ * Shorten text to at most `max` characters, ellipsis included, so the result is
+ * never longer than the cap.
+ *
+ * A CSS-only cap (`max-width: 24ch`) can't do this: `ch` is the width of "0",
+ * and lowercase glyphs in a proportional font are narrower, so 24ch renders
+ * roughly 28-30 characters of a street address. The card still keeps `truncate`
+ * on top of this for narrow viewports — this bounds the character count, CSS
+ * bounds the pixels.
+ */
+export function truncateChars(text: string, max = 24): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max - 1).trimEnd()}…`;
 }
 
 /**

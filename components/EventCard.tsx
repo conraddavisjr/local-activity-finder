@@ -4,7 +4,13 @@ import { motion } from "framer-motion";
 import type { CanonicalEvent } from "@/lib/types";
 import { HOME_LOCATION } from "@/lib/config";
 import { distanceMiles } from "@/lib/geo";
-import { formatDateTime, formatDistance, formatLocation, mapsUrl } from "@/lib/format";
+import {
+  formatDateTime,
+  formatDistance,
+  formatLocation,
+  mapsUrl,
+  truncateChars,
+} from "@/lib/format";
 import { sourceLabel } from "@/lib/sources/catalog";
 
 export interface CardStatus {
@@ -38,12 +44,25 @@ export function EventCard({
     <section className="relative h-[100dvh] w-full shrink-0 snap-start snap-always overflow-hidden">
       {/* Background image (or gradient fallback) */}
       {event.imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={event.imageUrl}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover"
-        />
+        <>
+          {/* Source artwork is usually a square or portrait flyer whose whole
+              point is the text on it, so it's contained rather than cropped.
+              A blurred, over-scaled copy fills the letterbox so a contained
+              image never floats on empty black. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={event.imageUrl}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl"
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={event.imageUrl}
+            alt=""
+            className="absolute inset-0 h-full w-full object-contain"
+          />
+        </>
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-indigo-900 via-neutral-900 to-black" />
       )}
@@ -61,27 +80,42 @@ export function EventCard({
           <h1 className="mt-1 text-2xl font-bold leading-tight text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.6)]">
             {event.title}
           </h1>
+          {/* Address row, capped at 24 characters. These venue strings run long
+              ("… > Conference Room - 1011 S. Bagdad Rd. Leander TX 78641") and
+              would otherwise wrap to three lines and push the card off screen.
+              The full address still goes to Google Maps and to the tooltip;
+              only the label is shortened. `truncate` stays as a pixel-level
+              backstop on narrow screens — it needs min-w-0 on the flex child
+              or it silently refuses to shrink. */}
           {(location || distance) && (
-            <p className="mt-1.5 text-sm text-neutral-200">
-              {location && mapLink ? (
-                <a
-                  href={mapLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-baseline gap-1 underline decoration-neutral-400 underline-offset-2 hover:decoration-white"
-                >
-                  <MapPinIcon />
-                  {location}
-                </a>
-              ) : (
-                location
+            <div className="mt-1.5 flex items-center gap-1.5 text-sm text-neutral-200">
+              {location &&
+                (mapLink ? (
+                  <a
+                    href={mapLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Open in Google Maps: ${location}`}
+                    className="flex min-w-0 items-center gap-1 underline decoration-neutral-400 underline-offset-2 transition hover:decoration-white"
+                  >
+                    <MapPinIcon />
+                    <span className="truncate">{truncateChars(location)}</span>
+                  </a>
+                ) : (
+                  <span className="min-w-0 truncate">{truncateChars(location)}</span>
+                ))}
+              {location && distance && (
+                <span className="shrink-0 text-neutral-400">·</span>
               )}
-              {location && distance ? "  ·  " : ""}
-              {distance}
-            </p>
+              {distance && (
+                <span className="shrink-0 text-neutral-300">{distance}</span>
+              )}
+            </div>
           )}
+          {/* Summary from the source, clamped to three lines. The "View on …"
+              button below is the way to read the rest. */}
           {event.description && (
-            <p className="mt-2 line-clamp-3 text-sm leading-snug text-neutral-300">
+            <p className="mt-2 line-clamp-3 text-sm leading-snug text-neutral-200 [text-shadow:0_1px_6px_rgba(0,0,0,0.7)]">
               {event.description}
             </p>
           )}
@@ -139,7 +173,7 @@ function MapPinIcon() {
     <svg
       viewBox="0 0 24 24"
       aria-hidden="true"
-      className="relative top-[2px] h-3.5 w-3.5 shrink-0 self-center"
+      className="h-3.5 w-3.5 shrink-0"
       fill="currentColor"
     >
       <path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" />

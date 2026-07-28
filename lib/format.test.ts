@@ -1,5 +1,41 @@
 import { describe, expect, it } from "vitest";
-import { mapsQuery, mapsUrl } from "@/lib/format";
+import { formatLocation, mapsQuery, mapsUrl, truncateChars } from "@/lib/format";
+
+describe("truncateChars", () => {
+  it("never returns more than the cap, ellipsis included", () => {
+    const long = "Leander Public Library, Annex Conference Room - 1011 S. Bagdad Rd.";
+    expect(truncateChars(long).length).toBeLessThanOrEqual(24);
+    expect(truncateChars(long).endsWith("…")).toBe(true);
+  });
+
+  it("leaves short addresses untouched", () => {
+    expect(truncateChars("Lakeline Park")).toBe("Lakeline Park");
+  });
+
+  it("does not truncate at exactly the cap", () => {
+    const exact = "a".repeat(24);
+    expect(truncateChars(exact)).toBe(exact);
+  });
+
+  it("trims trailing space so the ellipsis sits against a word", () => {
+    expect(truncateChars("Brushy Creek Sports Park", 20)).toBe("Brushy Creek Sports…");
+  });
+});
+
+describe("formatLocation", () => {
+  it("strips a leading dash left by an empty feed field", () => {
+    expect(formatLocation("- Lakeline Park 1510 Alexis Dr.", "Cedar Park")).toBe(
+      "Lakeline Park 1510 Alexis Dr. · Cedar Park",
+    );
+  });
+  it("joins venue and city", () => {
+    expect(formatLocation("The Mohawk", "Austin")).toBe("The Mohawk · Austin");
+  });
+  it("falls back to whichever exists", () => {
+    expect(formatLocation(null, "Austin")).toBe("Austin");
+    expect(formatLocation("The Mohawk", null)).toBe("The Mohawk");
+  });
+});
 
 describe("mapsQuery", () => {
   it("does not repeat a city and state the venue already contains", () => {

@@ -10,7 +10,7 @@ import type { CanonicalEvent } from "@/lib/types";
 import { makeEventId } from "@/lib/types";
 import type { EventSource, FetchEventsParams } from "@/lib/sources/types";
 import { LOCAL_FEEDS, type LocalFeed } from "@/lib/config";
-import { findEventImages } from "@/lib/sources/pageImage";
+import { fetchEventDetailsMany } from "@/lib/sources/pageDetails";
 
 const SOURCE_ID = "feed";
 
@@ -175,14 +175,19 @@ export const feedSource: EventSource = {
 
     const trimmed = events.slice(0, params.maxResults ?? events.length);
 
-    // iCal carries no images, so pull each event's own flyer off the page we're
-    // already linking to. Done after trimming so we only scrape what we keep,
-    // and non-fatally — an event with no findable image keeps the gradient.
-    const images = await findEventImages(
+    // iCal gives us no image, and CivicPlus DESCRIPTION holds only a link back
+    // to the page, so read each event's own page for its artwork and write-up.
+    // Done after trimming so we only scrape what we keep, and non-fatally — an
+    // event with no findable image or summary just shows less.
+    const details = await fetchEventDetailsMany(
       trimmed.filter((e) => e.url).map((e) => e.url as string),
     );
     for (const event of trimmed) {
-      if (event.url) event.imageUrl = images.get(event.url) ?? null;
+      if (!event.url) continue;
+      const page = details.get(event.url);
+      event.imageUrl = page?.imageUrl ?? null;
+      // Keep whatever the feed gave us if the page yielded nothing.
+      event.description = page?.summary ?? event.description;
     }
 
     return trimmed;
