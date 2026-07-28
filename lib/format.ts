@@ -72,3 +72,64 @@ export function formatLocation(
 ): string {
   return [venueName, city].filter(Boolean).join(" · ");
 }
+
+/**
+ * A Google Maps link for an event's location, or null if there's nothing to
+ * point at.
+ *
+ * Prefers the written address (venue + city + state), because a name like
+ * "Lakeline Park" drops a recognizable pin and survives being read aloud or
+ * shared. Falls back to raw coordinates when the source gave us no text —
+ * less friendly, but still lands in the right spot.
+ */
+export function mapsUrl(place: {
+  venueName?: string | null;
+  city?: string | null;
+  stateCode?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+}): string | null {
+  const query = mapsQuery(place);
+  if (query) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  }
+  // Note: only worth falling back to coordinates when they're the venue's own.
+  // Calendar feeds substitute the city centre when an event has no GEO, so a
+  // pin from those would be confidently wrong — hence text first, always.
+  if (place.lat != null && place.lng != null) {
+    return `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
+  }
+  return null;
+}
+
+/**
+ * Build the search string. City calendars write LOCATION as one blob that often
+ * already carries the city and zip ("Leander Activity Center - 11880 Hero Way W
+ * Leander TX 78641"), and sometimes prefixes a room with ">". Appending city and
+ * state blindly would repeat them, so only add what's missing.
+ */
+export function mapsQuery(place: {
+  venueName?: string | null;
+  city?: string | null;
+  stateCode?: string | null;
+}): string {
+  const venue = (place.venueName ?? "")
+    .replace(/\s*>\s*/g, ", ") // "Library > Annex Room" -> "Library, Annex Room"
+    .replace(/^[\s\-–—,]+/, "") // strip a leading dash left by an empty field
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const parts = [venue];
+  const has = (needle?: string | null) =>
+    !!needle && venue.toLowerCase().includes(needle.toLowerCase());
+
+  if (place.city && !has(place.city)) parts.push(place.city);
+  // Match the state as a standalone word so "TX" inside "TX 78641" counts but
+  // the "tx" in a word like "Textile" doesn't.
+  const stateRe = place.stateCode
+    ? new RegExp(`\\b${place.stateCode}\\b`, "i")
+    : null;
+  if (place.stateCode && !stateRe?.test(venue)) parts.push(place.stateCode);
+
+  return parts.filter(Boolean).join(", ").trim();
+}

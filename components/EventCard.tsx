@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import type { CanonicalEvent } from "@/lib/types";
 import { HOME_LOCATION } from "@/lib/config";
 import { distanceMiles } from "@/lib/geo";
-import { formatDateTime, formatDistance, formatLocation } from "@/lib/format";
+import { formatDateTime, formatDistance, formatLocation, mapsUrl } from "@/lib/format";
 import { sourceLabel } from "@/lib/sources/catalog";
 
 export interface CardStatus {
@@ -32,6 +32,7 @@ export function EventCard({
       ? formatDistance(distanceMiles(HOME_LOCATION, { lat: event.lat, lng: event.lng }))
       : null;
   const location = formatLocation(event.venueName, event.city);
+  const mapLink = mapsUrl(event);
 
   return (
     <section className="relative h-[100dvh] w-full shrink-0 snap-start snap-always overflow-hidden">
@@ -62,7 +63,19 @@ export function EventCard({
           </h1>
           {(location || distance) && (
             <p className="mt-1.5 text-sm text-neutral-200">
-              {location}
+              {location && mapLink ? (
+                <a
+                  href={mapLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-baseline gap-1 underline decoration-neutral-400 underline-offset-2 hover:decoration-white"
+                >
+                  <MapPinIcon />
+                  {location}
+                </a>
+              ) : (
+                location
+              )}
               {location && distance ? "  ·  " : ""}
               {distance}
             </p>
@@ -117,6 +130,20 @@ export function EventCard({
         </div>
       </div>
     </section>
+  );
+}
+
+/** Google Maps' teardrop pin, inline so it sits on the text baseline. */
+function MapPinIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="relative top-[2px] h-3.5 w-3.5 shrink-0 self-center"
+      fill="currentColor"
+    >
+      <path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z" />
+    </svg>
   );
 }
 

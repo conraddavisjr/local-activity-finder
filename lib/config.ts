@@ -52,11 +52,12 @@ export const DEFAULT_INTEREST_TAGS = [
 ] as const;
 
 /**
- * Which event source(s) power the feed. Defaults to the local "seed" fixture so
- * the app runs with zero external API keys; set ENABLED_SOURCES to a real source
- * (e.g. "ticketmaster", "seatgeek") — or a comma-separated blend — when ready.
+ * Which event source(s) power the feed. Defaults to the keyless local calendar
+ * feeds, which are real events and need no signup. The "seed" fixture source is
+ * still registered but OFF by default — it exists for offline development, and
+ * its fake events should never reach a real feed.
  */
-export const ENABLED_SOURCES = (process.env.ENABLED_SOURCES ?? "seed,feed")
+export const ENABLED_SOURCES = (process.env.ENABLED_SOURCES ?? "feed")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);

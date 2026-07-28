@@ -138,14 +138,17 @@ export function Feed() {
     <>
       {/* Controls stay mounted in every state — filtering down to a day with no
           events must never strand you without a way to un-filter. */}
-      <div className="fixed inset-x-0 top-0 z-40 flex items-center gap-2 bg-gradient-to-b from-black/70 to-transparent px-3 pb-6 pt-3">
-        <div className="min-w-0 flex-1">
+      {/* The bar spans the full width for its gradient, but only the buttons may
+          take pointer events — otherwise it would swallow swipes across the top
+          of the feed. */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-end gap-2 bg-gradient-to-b from-black/50 to-transparent px-3 pb-6 pt-3">
+        <div className="pointer-events-auto">
           <DayFilter selected={days} onChange={handleDaysChange} busy={refreshing} />
         </div>
         <Link
           href="/settings"
           aria-label="Settings"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black/45 text-base backdrop-blur"
+          className="pointer-events-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black/45 text-base backdrop-blur"
         >
           ⚙️
         </Link>

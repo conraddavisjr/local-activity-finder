@@ -10,6 +10,7 @@ import type { CanonicalEvent } from "@/lib/types";
 import { makeEventId } from "@/lib/types";
 import type { EventSource, FetchEventsParams } from "@/lib/sources/types";
 import { LOCAL_FEEDS, type LocalFeed } from "@/lib/config";
+import { findEventImages } from "@/lib/sources/pageImage";
 
 const SOURCE_ID = "feed";
 
@@ -171,6 +172,19 @@ export const feedSource: EventSource = {
         }
       }
     }
-    return events.slice(0, params.maxResults ?? events.length);
+
+    const trimmed = events.slice(0, params.maxResults ?? events.length);
+
+    // iCal carries no images, so pull each event's own flyer off the page we're
+    // already linking to. Done after trimming so we only scrape what we keep,
+    // and non-fatally — an event with no findable image keeps the gradient.
+    const images = await findEventImages(
+      trimmed.filter((e) => e.url).map((e) => e.url as string),
+    );
+    for (const event of trimmed) {
+      if (event.url) event.imageUrl = images.get(event.url) ?? null;
+    }
+
+    return trimmed;
   },
 };
